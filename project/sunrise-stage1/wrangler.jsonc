@@ -1,0 +1,7 @@
+{
+  "name": "sunrise-school",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" },
+  "d1_databases": [{ "binding": "DB", "database_name": "sunrise", "database_id": "PASTE_ID_HERE" }]
+}
