@@ -1,119 +1,14 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sunrise Grammar School</title>
-<style>
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#fff8ef;color:#1f2933}
-header{background:#b4530a;color:#fff;padding:16px;font-weight:700}
-main{max-width:520px;margin:auto;padding:16px}
-.card{background:#fff;border:1px solid #eadfce;border-radius:14px;padding:14px;margin:10px 0}
-input,select,button{width:100%;font:inherit;padding:12px;margin:5px 0;border-radius:10px;border:1px solid #cbbfae}
-button{background:#b4530a;color:#fff;border:0;font-weight:600}
-button.alt{background:#eee4d6;color:#1f2933}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-</style>
-<header>Sunrise Grammar School</header>
-<main id="app"></main>
-<script src="/features.js"></script>
-<script>
-const app = document.getElementById('app');
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const api = async (url, body) => {
-  const r = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error);
-  return d;
-};
-const run = fn => async () => { try { await fn(); } catch (e) { alert(e.message); } };
-const button = (text, fn, className = '') => el('button', { textContent: text, className, onclick: run(fn) });
-
-function loginScreen() {
-  const login = el('input', { placeholder: 'Phone number or school ID', autocomplete: 'username' });
-  const pass = el('input', { type: 'password', placeholder: 'Password (8 or more)', autocomplete: 'current-password' });
-  const data = () => ({ login: login.value, password: pass.value });
-  app.replaceChildren(el('div', { className: 'card' }, login, pass,
-    button('Log in', async () => { await api('/api/login', data()); await start(); }),
-    button('Sign up', async () => alert((await api('/api/signup', data())).message), 'alt')));
-}
-
-const MENUS = {
-  admin: ['Attendance', 'Results', 'Fees', 'Notices'],
-  teacher: ['My classes', 'Video lessons', 'Attendance', 'Marks', 'Homework', 'Notices'],
-  student: ['Video lessons', 'Homework', 'Attendance', 'Timetable', 'Results', 'Fees'],
-  guardian: ['My children', 'Attendance', 'Results', 'Homework', 'Fees', 'Notices'],
-};
-
-async function people(box) {
-  const name = el('input', { placeholder: 'Full name' });
-  const login = el('input', { placeholder: 'Phone number or school ID' });
-  const role = el('select', {}, ...Object.keys(MENUS).map(r => el('option', { textContent: r })));
-  const rows = (await api('/api/admin/users')).map(u => {
-    const act = action => async () => {
-      if (action !== 'approve' && !confirm(action + ' ' + u.name + '?')) return;
-      await api('/api/admin/action', { id: u.id, action }); await people(box);
-    };
-    return el('div', { className: 'card' }, el('b', { textContent: u.name }),
-      el('div', { textContent: `${u.role} · ${u.login} · ${u.status}` }),
-      ...(u.status === 'pending' ? [button('Approve', act('approve'))] : []),
-      el('div', { className: 'grid' }, button('Reset password', act('reset'), 'alt'), button('Disable', act('disable'), 'alt')));
-  });
-  box.replaceChildren(el('div', { className: 'card' }, el('b', { textContent: 'Add a person' }), name, login, role,
-    button('Add', async () => { await api('/api/admin/users', { name: name.value, login: login.value, role: role.value }); await people(box); })), ...rows);
-}
-
-const input = (placeholder, type = 'text') => el('input', { placeholder, type });
-const select = (label, items) => el('select', {}, el('option', { value: '', textContent: label }),
-  ...items.map(i => el('option', { value: i.id, textContent: i.name + (i.login ? ' · ' + i.login : '') })));
-const card = (title, ...kids) => el('div', { className: 'card' }, el('b', { textContent: title }), ...kids);
-
-async function school(box, tab) {
-  const d = await api('/api/admin/school');
-  const of = role => d.users.filter(u => u.role === role);
-  const name = (list, id) => list.find(x => x.id === id)?.name || 'none';
-  const save = async (url, data) => { await api('/api/admin/' + url, data); await school(box, tab); };
-  if (tab === 'Classes') {
-    const cls = input('New class, e.g. Class One'), sub = input('Subject, e.g. Bangla');
-    const pick = select('Class', d.classes), who = select('Teacher', of('teacher'));
-    return box.replaceChildren(
-      card('Add a class', cls, button('Add class', () => save('class', { name: cls.value }))),
-      card('Add a subject', pick, sub, who, button('Add subject', () => save('subject', { class_id: pick.value, name: sub.value, teacher_id: who.value }))),
-      ...d.classes.map(c => card(c.name, ...d.subjects.filter(s => s.class_id === c.id).map(s => {
-        const t = select('Change teacher', of('teacher'));
-        t.onchange = run(() => save('assign', { subject_id: s.id, teacher_id: t.value }));
-        return el('div', {}, `${s.name} · ${name(d.users, s.teacher_id)}`, t);
-      }))));
-  }
-  if (tab === 'Students') {
-    const who = select('Student', of('student')), cls = select('Class', d.classes);
-    const section = input('Section'), roll = input('Roll', 'number'), date = input('', 'date');
-    who.onchange = () => {
-      const s = d.students.find(x => x.user_id === +who.value) || {};
-      cls.value = s.class_id || ''; section.value = s.section || ''; roll.value = s.roll || ''; date.value = s.consent_date || '';
-    };
-    return box.replaceChildren(
-      card('Admit or move a student', who, cls, section, roll, el('label', { textContent: 'Guardian consent signed on' }), date,
-        button('Save', () => save('student', { user_id: who.value, class_id: cls.value, section: section.value, roll: roll.value, consent_date: date.value }))),
-      ...d.students.map(s => card(name(d.users, s.user_id), el('div', { textContent: `${name(d.classes, s.class_id)} ${s.section || ''} · Roll ${s.roll || '-'}` }))));
-  }
-  const g = select('Guardian', of('guardian')), child = select('Child', of('student'));
-  box.replaceChildren(
-    card('Link a guardian to a child', g, child, button('Link', () => save('link', { guardian_id: g.value, student_id: child.value }))),
-    ...d.links.map(l => card(name(d.users, l.guardian_id), el('div', { textContent: 'Child: ' + name(d.users, l.student_id) }),
-      button('Remove link', () => save('unlink', l), 'alt'))));
-}
-
-async function start() {
-  let me;
-  try { me = await api('/api/me'); } catch { return loginScreen(); }
-  const box = el('div');
-  const lines = me.role === 'admin' ? [] : await api('/api/portal');
-  app.replaceChildren(el('h2', { textContent: me.name }), el('div', { textContent: me.role + ' portal' }),
-    ...lines.map(t => el('div', { className: 'card', textContent: t })),
-    tools(me, box),
-    box, button('Log out', async () => { await api('/api/logout', {}); loginScreen(); }, 'alt'));
-  if (me.role === 'admin') await people(box);
-}
-start();
-</script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sunrise Grammar School</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div id="app" class="app-shell"></div>
+  <div id="toast-container" class="toast-container"></div>
+  <script type="module" src="/js/app.js"></script>
+</body>
 </html>
