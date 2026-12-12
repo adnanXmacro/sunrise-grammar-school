@@ -15,6 +15,7 @@ button.alt{background:#eee4d6;color:#1f2933}
 </style>
 <header>Sunrise Grammar School</header>
 <main id="app"></main>
+<script src="/features.js"></script>
 <script>
 const app = document.getElementById('app');
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -61,12 +62,55 @@ async function people(box) {
     button('Add', async () => { await api('/api/admin/users', { name: name.value, login: login.value, role: role.value }); await people(box); })), ...rows);
 }
 
+const input = (placeholder, type = 'text') => el('input', { placeholder, type });
+const select = (label, items) => el('select', {}, el('option', { value: '', textContent: label }),
+  ...items.map(i => el('option', { value: i.id, textContent: i.name + (i.login ? ' · ' + i.login : '') })));
+const card = (title, ...kids) => el('div', { className: 'card' }, el('b', { textContent: title }), ...kids);
+
+async function school(box, tab) {
+  const d = await api('/api/admin/school');
+  const of = role => d.users.filter(u => u.role === role);
+  const name = (list, id) => list.find(x => x.id === id)?.name || 'none';
+  const save = async (url, data) => { await api('/api/admin/' + url, data); await school(box, tab); };
+  if (tab === 'Classes') {
+    const cls = input('New class, e.g. Class One'), sub = input('Subject, e.g. Bangla');
+    const pick = select('Class', d.classes), who = select('Teacher', of('teacher'));
+    return box.replaceChildren(
+      card('Add a class', cls, button('Add class', () => save('class', { name: cls.value }))),
+      card('Add a subject', pick, sub, who, button('Add subject', () => save('subject', { class_id: pick.value, name: sub.value, teacher_id: who.value }))),
+      ...d.classes.map(c => card(c.name, ...d.subjects.filter(s => s.class_id === c.id).map(s => {
+        const t = select('Change teacher', of('teacher'));
+        t.onchange = run(() => save('assign', { subject_id: s.id, teacher_id: t.value }));
+        return el('div', {}, `${s.name} · ${name(d.users, s.teacher_id)}`, t);
+      }))));
+  }
+  if (tab === 'Students') {
+    const who = select('Student', of('student')), cls = select('Class', d.classes);
+    const section = input('Section'), roll = input('Roll', 'number'), date = input('', 'date');
+    who.onchange = () => {
+      const s = d.students.find(x => x.user_id === +who.value) || {};
+      cls.value = s.class_id || ''; section.value = s.section || ''; roll.value = s.roll || ''; date.value = s.consent_date || '';
+    };
+    return box.replaceChildren(
+      card('Admit or move a student', who, cls, section, roll, el('label', { textContent: 'Guardian consent signed on' }), date,
+        button('Save', () => save('student', { user_id: who.value, class_id: cls.value, section: section.value, roll: roll.value, consent_date: date.value }))),
+      ...d.students.map(s => card(name(d.users, s.user_id), el('div', { textContent: `${name(d.classes, s.class_id)} ${s.section || ''} · Roll ${s.roll || '-'}` }))));
+  }
+  const g = select('Guardian', of('guardian')), child = select('Child', of('student'));
+  box.replaceChildren(
+    card('Link a guardian to a child', g, child, button('Link', () => save('link', { guardian_id: g.value, student_id: child.value }))),
+    ...d.links.map(l => card(name(d.users, l.guardian_id), el('div', { textContent: 'Child: ' + name(d.users, l.student_id) }),
+      button('Remove link', () => save('unlink', l), 'alt'))));
+}
+
 async function start() {
   let me;
   try { me = await api('/api/me'); } catch { return loginScreen(); }
   const box = el('div');
+  const lines = me.role === 'admin' ? [] : await api('/api/portal');
   app.replaceChildren(el('h2', { textContent: me.name }), el('div', { textContent: me.role + ' portal' }),
-    el('div', { className: 'grid' }, ...MENUS[me.role].map(m => el('div', { className: 'card', textContent: m + ' (coming soon)' }))),
+    ...lines.map(t => el('div', { className: 'card', textContent: t })),
+    tools(me, box),
     box, button('Log out', async () => { await api('/api/logout', {}); loginScreen(); }, 'alt'));
   if (me.role === 'admin') await people(box);
 }

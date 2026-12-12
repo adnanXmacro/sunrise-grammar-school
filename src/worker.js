@@ -1,3 +1,4 @@
+import { features } from './features.js';
 const DAY = 86400, LIFE = 400 * DAY;
 const now = () => Math.floor(Date.now() / 1000);
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -76,11 +77,79 @@ export default {
       return json({ ok: true }, 200, cookie('', 0));
     }
 
+    if (path === '/api/portal') {
+      const subjects = `SELECT s.id, s.name, c.name AS class, u.name AS teacher FROM subjects s
+        JOIN classes c ON c.id=s.class_id LEFT JOIN users u ON u.id=s.teacher_id`;
+      const pupils = `SELECT u.name, c.name AS class, st.section, st.roll, st.class_id FROM students st
+        JOIN users u ON u.id=st.user_id JOIN classes c ON c.id=st.class_id`;
+      let lines = [];
+      if (me.role === 'teacher') {
+        const r = await q(subjects + ' WHERE s.teacher_id=? ORDER BY c.id, s.name', me.id).all();
+        lines = r.results.map(x => `${x.class}: ${x.name}`);
+      } else if (me.role === 'student') {
+        const p = await q(pupils + ' WHERE st.user_id=?', me.id).first();
+        if (p) {
+          const r = await q(subjects + ' WHERE s.class_id=? ORDER BY s.name', p.class_id).all();
+          lines = [`${p.class} ${p.section || ''} · Roll ${p.roll || '-'}`,
+            ...r.results.map(x => `${x.name}${x.teacher ? ' · ' + x.teacher : ''}`)];
+        }
+      } else if (me.role === 'guardian') {
+        const r = await q(pupils + ' JOIN guardian_child g ON g.student_id=st.user_id WHERE g.guardian_id=?', me.id).all();
+        lines = r.results.map(p => `${p.name} · ${p.class} ${p.section || ''} · Roll ${p.roll || '-'}`);
+      }
+      return json(lines);
+    }
+
+    if (path.startsWith('/api/x/')) return features(new URL(req.url), req, me, body, q, db);
+
     if (path.startsWith('/api/admin/')) {
       if (me.role !== 'admin') return fail('Not allowed.', 403);
       if (path === '/api/admin/users' && req.method === 'GET') {
         const r = await q("SELECT id, login, name, role, status FROM users ORDER BY status='pending' DESC, name").all();
         return json(r.results);
+      }
+      if (path === '/api/admin/school' && req.method === 'GET') {
+        const [classes, subjects, users, students, links] = (await db.batch([
+          q('SELECT * FROM classes ORDER BY id'),
+          q('SELECT * FROM subjects ORDER BY class_id, name'),
+          q("SELECT id, name, login, role FROM users WHERE status<>'disabled' ORDER BY name"),
+          q('SELECT * FROM students'),
+          q('SELECT * FROM guardian_child'),
+        ])).map(r => r.results);
+        return json({ classes, subjects, users, students, links });
+      }
+      const done = r => r.meta.changes ? json({ ok: true }) : fail('Not saved. Check the choices, or it already exists.');
+      const text = v => String(v || '').trim().slice(0, 60);
+      const teacher = "(SELECT id FROM users WHERE id=? AND role='teacher')";
+      if (post('/api/admin/class')) {
+        if (!text(body.name)) return fail('Enter a class name.');
+        return done(await q('INSERT OR IGNORE INTO classes (name) VALUES (?)', text(body.name)).run());
+      }
+      if (post('/api/admin/subject')) {
+        const name = text(body.name), cls = Number(body.class_id);
+        if (!name) return fail('Enter a subject name.');
+        return done(await q(`INSERT INTO subjects (class_id, name, teacher_id) SELECT id, ?, ${teacher} FROM classes
+          WHERE id=? AND NOT EXISTS (SELECT 1 FROM subjects WHERE class_id=? AND name=?)`,
+          name, Number(body.teacher_id), cls, cls, name).run());
+      }
+      if (post('/api/admin/assign')) {
+        return done(await q(`UPDATE subjects SET teacher_id=${teacher} WHERE id=?`,
+          Number(body.teacher_id), Number(body.subject_id)).run());
+      }
+      if (post('/api/admin/student')) {
+        const date = String(body.consent_date || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail('Enter the date the guardian signed consent.');
+        return done(await q(`INSERT INTO students (user_id, class_id, section, roll, consent_date)
+          SELECT u.id, c.id, ?, ?, ? FROM users u, classes c WHERE u.id=? AND u.role='student' AND c.id=?
+          ON CONFLICT(user_id) DO UPDATE SET class_id=excluded.class_id, section=excluded.section,
+          roll=excluded.roll, consent_date=excluded.consent_date`,
+          text(body.section), Number(body.roll) || null, date, Number(body.user_id), Number(body.class_id)).run());
+      }
+      if (post('/api/admin/link') || post('/api/admin/unlink')) {
+        const g = Number(body.guardian_id), s = Number(body.student_id);
+        if (path.endsWith('unlink')) return done(await q('DELETE FROM guardian_child WHERE guardian_id=? AND student_id=?', g, s).run());
+        return done(await q(`INSERT OR IGNORE INTO guardian_child SELECT g.id, s.id FROM users g, users s
+          WHERE g.id=? AND g.role='guardian' AND s.id=? AND s.role='student'`, g, s).run());
       }
       if (post('/api/admin/users')) {
         const login = cleanLogin(body.login), name = String(body.name || '').trim().slice(0, 100);
