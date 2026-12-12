@@ -145,7 +145,19 @@ tr:hover td { background: #f9fafb; }
 
 /* Responsive */
 @media (max-width: 768px) {
-  .app-sidebar { display: none; }
+  /* Sidebar becomes a horizontal scrollable menu under the header (phone users have no PC) */
+  .app-body { flex-direction: column; }
+  .app-sidebar {
+    width: 100%;
+    min-height: 0;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 0.5rem;
+    gap: 0.25rem;
+  }
+  .app-sidebar h3 { display: none; }
+  .app-sidebar a { white-space: nowrap; flex: 0 0 auto; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
 }
 

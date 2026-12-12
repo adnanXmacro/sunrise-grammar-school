@@ -1,5 +1,5 @@
-import { el, input, select, card, button, run, toast, api } from './js/ui.js';
-import { tools, setAdminCallbacks } from './features.js';
+import { el, input, select, card, button, run, toast, api } from './ui.js';
+import { tools, setAdminCallbacks } from '/features.js';
 
 const MENUS = {
   admin: ['Attendance', 'Results', 'Fees', 'Notices'],
@@ -152,15 +152,14 @@ async function start() {
         el('h3', { textContent: 'Menu' }),
         ...toolItems.map(([label, fn], idx) => {
           const link = el('a', { href: '#', textContent: label });
-          link.onclick = (e) => {
-            e.preventDefault();
+          link.onclick = run(async () => {
             // Clear active state
             document.querySelectorAll('.app-sidebar a').forEach(a => a.classList.remove('active'));
             link.classList.add('active');
             // Clear box and call tool function
             box.innerHTML = '';
-            if (typeof fn === 'function') fn();
-          };
+            if (typeof fn === 'function') await fn();
+          });
           return link;
         })
       ),
