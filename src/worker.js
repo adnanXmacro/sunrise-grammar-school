@@ -145,6 +145,36 @@ async function handle(req, env) {
           roll=excluded.roll, consent_date=excluded.consent_date`,
           text(body.section), Number(body.roll) || null, date, Number(body.user_id), Number(body.class_id)).run());
       }
+      if (post('/api/admin/admit')) {
+        // One step: create the student's account (invited), place them in a class, optionally add/link a guardian.
+        const login = cleanLogin(body.login), name = String(body.name || '').trim().slice(0, 100);
+        const cls = Number(body.class_id), date = String(body.consent_date || ''), roll = Number(body.roll) || null, section = text(body.section);
+        if (!name || !login) return fail('Enter the student’s name and phone number or school ID.');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail('Enter the date the guardian signed consent.');
+        if (!(await q('SELECT 1 FROM classes WHERE id=?', cls).first())) return fail('Choose a class.');
+
+        let stu = await q('SELECT id, role FROM users WHERE login=?', login).first();
+        if (stu && stu.role !== 'student') return fail(`That number is already used by a ${stu.role}.`);
+        if (stu && await q('SELECT 1 FROM students WHERE user_id=?', stu.id).first()) return fail('That student is already admitted. Edit them under Students.');
+        if (roll && await q('SELECT 1 FROM students WHERE class_id=? AND IFNULL(section,\'\')=? AND roll=?', cls, section, roll).first())
+          return fail(`Roll ${roll} is already taken in that class${section ? ' section ' + section : ''}.`);
+
+        const gLogin = body.guardian_login ? cleanLogin(body.guardian_login) : '', gName = String(body.guardian_name || '').trim().slice(0, 100);
+        let guardian = null;
+        if (gLogin) {
+          guardian = await q('SELECT id, role FROM users WHERE login=?', gLogin).first();
+          if (guardian && guardian.role !== 'guardian') return fail(`The guardian number is already used by a ${guardian.role}.`);
+          if (!guardian && !gName) return fail('Enter the guardian’s name.');
+          if (gLogin === login) return fail('The guardian needs a different number from the student.');
+        }
+
+        if (!stu) stu = { id: (await q("INSERT INTO users (login, name, role) VALUES (?,?,'student')", login, name).run()).meta.last_row_id };
+        if (gLogin && !guardian) guardian = { id: (await q("INSERT INTO users (login, name, role) VALUES (?,?,'guardian')", gLogin, gName).run()).meta.last_row_id };
+        const rows = [q('INSERT INTO students (user_id, class_id, section, roll, consent_date) VALUES (?,?,?,?,?)', stu.id, cls, section, roll, date)];
+        if (guardian) rows.push(q('INSERT OR IGNORE INTO guardian_child VALUES (?,?)', guardian.id, stu.id));
+        await db.batch(rows);
+        return json({ ok: true });
+      }
       if (post('/api/admin/link') || post('/api/admin/unlink')) {
         const g = Number(body.guardian_id), s = Number(body.student_id);
         if (path.endsWith('unlink')) return done(await q('DELETE FROM guardian_child WHERE guardian_id=? AND student_id=?', g, s).run());

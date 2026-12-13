@@ -30,7 +30,7 @@ export async function homeView(root, ctx) {
       ['users', 'Approvals', 'more/people', 'warn', d.stats.pending],
       ['megaphone', 'Post notice', 'notices/new'],
       ['clipboard', 'Attendance', 'work/attendance', 'ok'],
-      ['video', 'Post lesson', 'learn/videos/new', 'info'],
+      ['cap', 'Admit student', 'more/students/new', 'info'],
       ['card', 'Fees', 'more/fees'],
       ['award', 'Exams', 'more/exams'],
     ]);

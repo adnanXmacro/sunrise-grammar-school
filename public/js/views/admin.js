@@ -132,10 +132,36 @@ async function students(root, ctx) {
     mount(root, 
       loose.length > 0 && h('div', {}, section('Waiting for a class'), h('div', { className: 'list' }, ...loose.map(u => row(u)))),
       ...byClass.map(([c, l]) => h('div', {}, section(c.name), h('div', { className: 'list' }, ...l.sort((a, b) => (a.roll || 999) - (b.roll || 999)).map(st => row(S.users.find(u => u.id === st.user_id) || { id: st.user_id, name: 'Student ' + st.user_id }, st))))),
-      !loose.length && !byClass.length && empty('cap', 'No students yet', 'First add students under People (role: Student), then place them in a class here.'));
-    ctx.fab({ label: 'Admit student', onClick: () => admit(S, '', null, draw) });
+      !loose.length && !byClass.length && empty('cap', 'No students yet', 'Admit your first student. Add their name, phone number or school ID, and class in one step.', S.classes.length ? btn('Admit student', () => admitNew(S, draw), { kind: 'soft', ic: 'plus' }) : btn('Set up classes first', () => ctx.go('more/classes'), { kind: 'soft' })));
+    ctx.fab({ label: 'Admit student', onClick: () => admitNew(S, draw) });
+    if (ctx.parts[1] === 'new') { history.replaceState(null, '', '#/more/students'); ctx.parts.length = 1; admitNew(S, draw); }
   };
   await draw();
+}
+function admitNew(S, done) {
+  if (!S.classes.length) return sheet('Admit student', sh => [empty('layers', 'Add a class first', 'Students are placed in a class when admitted.', btn('Set up classes', () => { sh.close(); setTimeout(() => location.hash = '#/more/classes', 120); }, { block: true }))]);
+  const name = input({ placeholder: 'Full name', autocomplete: 'off' });
+  const login = input({ inputMode: 'tel', placeholder: '01XXXXXXXXX or school ID', autocapitalize: 'off' });
+  const cls = select('Choose class', S.classes, S.classes.length === 1 ? S.classes[0].id : '');
+  const sec = input({ placeholder: 'e.g. A' }), roll = input({ type: 'number', inputMode: 'numeric', placeholder: 'e.g. 12', min: 1 });
+  const date = input({ type: 'date', value: isoToday(), max: isoToday() });
+  const gName = input({ placeholder: 'Guardian’s name', autocomplete: 'off' }), gLogin = input({ inputMode: 'tel', placeholder: '01XXXXXXXXX', autocapitalize: 'off' });
+  const fd = field('Roll no.', roll), fs = field('Section', sec); fd.style.marginBottom = fs.style.marginBottom = '0';
+  sheetForm('Admit student', [
+    h('div', { className: 'notice-bar info' }, icon('alert', 's20'), 'The student can then sign up with this number and will see their class straight away. You approve them once in People.'),
+    field('Student name', name), field('Student phone number or school ID', login),
+    field('Class', cls), h('div', { className: 'row top', style: { marginBottom: '14px' } }, h('div', { className: 'grow' }, fs), h('div', { className: 'grow' }, fd)),
+    field('Guardian consent signed on', date),
+    section('Guardian (optional)'),
+    field('Guardian’s phone number', gLogin, 'If this number already belongs to a guardian, the child is linked to them.'),
+    field('Guardian’s name', gName, 'Only needed for a new guardian.'),
+  ], 'Admit student', async sh => {
+    if (!name.value.trim() || !login.value.trim()) throw new Error('Enter the student’s name and phone number or ID.');
+    if (!cls.value) throw new Error('Choose a class.');
+    if (!date.value) throw new Error('Enter the consent date.');
+    await save('admit', { name: name.value, login: login.value, class_id: cls.value, section: sec.value, roll: roll.value, consent_date: date.value, guardian_login: gLogin.value, guardian_name: gName.value }, 'Student admitted. They can now sign up.');
+    sh.close(); await done();
+  });
 }
 function admit(S, userId, st, done) {
   const who = select('Choose student', S.users.filter(u => u.role === 'student'), userId);

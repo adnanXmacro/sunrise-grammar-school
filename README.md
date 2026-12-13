@@ -43,11 +43,15 @@ npx wrangler d1 execute sunrise --remote --command "UPDATE users SET status='act
 
 ### Setting up the school (all inside the app, More tab)
 
-1. **People**: add teachers, students and guardians (name, phone number or school ID, role). They sign up themselves from the login screen, and you approve them.
-2. **Classes & subjects**: add classes, add subjects, assign a teacher to each subject.
-3. **Students**: place each student in a class (section, roll number, guardian consent date).
-4. **Guardians**: link each guardian to their child.
+1. **Classes & subjects**: add classes, add subjects, assign a teacher to each subject.
+2. **Students**: tap **Admit student**. Enter the name, phone number or school ID, class, section, roll number and consent date.
+   Optionally add the guardian's phone number (and name, if new). The student and guardian accounts are created for you, already placed in the class and linked.
+3. The student or guardian opens the app, chooses **First-time sign up**, and enters the same number with a new password.
+   Their class is already assigned. You approve them once in **People** (a red badge on More and Home shows who is waiting).
+4. **People**: add teachers (and anyone else) the same way: name, number, role. They sign up, you approve.
 5. **Exams**: create an exam. Teachers enter marks. Publish when ready.
+
+Fees charged to a class reach every admitted student straight away, even before they sign up.
 
 A teacher can only post video lessons or homework for subjects assigned to them, so step 2 matters.
 
