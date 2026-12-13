@@ -23,9 +23,9 @@ function cleanLogin(v) {
   return phone ? phone[1] : s;
 }
 
-export default {
-  async fetch(req, env) {
+async function handle(req, env) {
     const path = new URL(req.url).pathname;
+    if (!path.startsWith('/api/')) return fail('Not found.', 404);
     const db = env.DB;
     const q = (sql, ...a) => db.prepare(sql).bind(...a);
     let body = {};
@@ -67,7 +67,7 @@ export default {
 
     // Everything below needs a session
     const token = req.headers.get('Cookie')?.match(/(?:^|; )sid=([a-f0-9]{64})/)?.[1];
-    const me = token && await q(`SELECT u.id, u.name, u.role FROM sessions s JOIN users u ON u.id=s.user_id
+    const me = token && await q(`SELECT u.id, u.name, u.role, u.login FROM sessions s JOIN users u ON u.id=s.user_id
       WHERE s.token=? AND s.expires>? AND u.status='active'`, await sha(token), now()).first();
     if (!me) return fail('Please log in.', 401);
 
@@ -176,5 +176,19 @@ export default {
       }
     }
     return fail('Not found.', 404);
+}
+
+export default {
+  async fetch(req, env) {
+    try {
+      return await handle(req, env);
+    } catch (e) {
+      console.error(e);
+      const msg = String(e?.message || e);
+      // A missing table means schema.sql has not been run on this database yet.
+      return fail(/no such (table|column)/i.test(msg)
+        ? 'The database is not set up yet. Run schema.sql (see README).'
+        : 'Something went wrong on the server. Please try again.', 500);
+    }
   },
 };
