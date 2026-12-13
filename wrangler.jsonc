@@ -3,5 +3,7 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public" },
-  "d1_databases": [{ "binding": "DB", "database_name": "sunrise", "database_id": "a403f299-cbbb-4abd-85dc-21c52531d4e5" }]
+  "d1_databases": [
+    { "binding": "DB", "database_name": "sunrise", "database_id": "a403f299-cbbb-4abd-85dc-21c52531d4e5" }
+  ]
 }

@@ -2,13 +2,24 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Sunrise Grammar School</title>
-  <link rel="stylesheet" href="/css/style.css">
+  <meta name="description" content="Lessons, homework, attendance, results and fees for Sunrise Grammar School.">
+  <meta name="theme-color" content="#c2410c" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16110c" media="(prefers-color-scheme: dark)">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Sunrise">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
-  <div id="app" class="app-shell"></div>
-  <div id="toast-container" class="toast-container"></div>
+  <div id="app"><div class="app" style="display:grid;place-items:center;min-height:100dvh"><div class="skel" style="width:64px;height:64px;border-radius:20px;margin:0"></div></div></div>
+  <noscript><p style="padding:24px;font-family:sans-serif">Please turn on JavaScript to use the Sunrise Grammar School app.</p></noscript>
   <script type="module" src="/js/app.js"></script>
 </body>
 </html>
